@@ -35,6 +35,92 @@ typemap = {
 
 use_index = { None, "Vector", "Value", "Shader" }
 
+# Node types that no longer exist in current Blender, mapped to their
+# replacement and to the renames of their input and output sockets.
+legacy_nodes = {
+    # removed in Blender 4.0/5.0, replaced by the Separate/Combine Color nodes
+    "ShaderNodeSeparateRGB": ("ShaderNodeSeparateColor",
+                              {"Image": "Color"},
+                              {"R": "Red", "G": "Green", "B": "Blue"}),
+    "ShaderNodeCombineRGB": ("ShaderNodeCombineColor",
+                             {"R": "Red", "G": "Green", "B": "Blue"},
+                             {"Image": "Color"}),
+}
+
+# Sockets renamed in place (node type unchanged)
+legacy_sockets = {
+    # Principled BSDF v2 (Blender 4.0)
+    "ShaderNodeBsdfPrincipled": ({
+        "Specular": "Specular IOR Level",
+        "Subsurface": "Subsurface Weight",
+        "Subsurface Color": None,
+        "Transmission": "Transmission Weight",
+        "Clearcoat": "Coat Weight",
+        "Clearcoat Roughness": "Coat Roughness",
+        "Clearcoat Normal": "Coat Normal",
+        "Sheen": "Sheen Weight",
+        "Emission": "Emission Color",
+    }, {}),
+    "ShaderNodeEeveeSpecular": ({
+        "Ambient Occlusion": None,  # removed in Blender 4.2
+    }, {}),
+}
+
+def socket_renames(node):
+    """(input, output) socket rename maps for node, which may have been
+    created from a legacy node type"""
+    if node.bl_idname in legacy_sockets:
+        return legacy_sockets[node.bl_idname]
+    for old, (new, inputs, outputs) in legacy_nodes.items():
+        if node.bl_idname == new:
+            return inputs, outputs
+    return {}, {}
+
+def lookup_socket(sockets, name, renames):
+    if name in sockets:
+        return sockets[name]
+    if name in renames:
+        name = renames[name]
+        if name is not None and name in sockets:
+            return sockets[name]
+    return None
+
+# Material properties removed from Blender, with a function to apply the
+# old setting to the current properties.
+def set_shadow_method(mat, valstr):
+    # Blender 4.2 replaced shadow_method with use_transparent_shadow
+    if hasattr(mat, "use_transparent_shadow"):
+        mat.use_transparent_shadow = valstr.strip() in {"CLIP", "HASHED"}
+
+def set_blend_method(mat, valstr):
+    valstr = valstr.strip()
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = valstr
+    if hasattr(mat, "surface_render_method"):
+        # EEVEE (Blender 4.2+)
+        if valstr == "BLEND":
+            mat.surface_render_method = 'BLENDED'
+        else:
+            mat.surface_render_method = 'DITHERED'
+
+def set_transparent_back(mat, valstr):
+    value = valstr.strip() in {"True", "true"}
+    if hasattr(mat, "show_transparent_back"):
+        mat.show_transparent_back = value
+    elif hasattr(mat, "use_transparency_overlap"):
+        mat.use_transparency_overlap = value
+
+legacy_material_props = {
+    "shadow_method": set_shadow_method,
+    "blend_method": set_blend_method,
+    "show_transparent_back": set_transparent_back,
+}
+
+# Material properties that were removed and have no replacement
+obsolete_material_props = {
+    "use_sss_translucency",
+}
+
 def parse_value(valstr):
     valstr = valstr.strip()
     if valstr in {"False", "false"}:
@@ -76,7 +162,7 @@ def set_property(obj, prop, valstr):
             value = value[0]
     setattr(obj, prop, value)
 
-def find_socket(sockets, sock):
+def find_socket(sockets, sock, renames={}):
     if "," in sock:
         index, name = sock.split(",")
         name = name.strip()
@@ -85,10 +171,10 @@ def find_socket(sockets, sock):
         name = None
     if name in use_index:
         index = int(index.strip())
-        return sockets[index]
-    elif name in sockets:
-        return sockets[name]
-    return None
+        if index < len(sockets):
+            return sockets[index]
+        return None
+    return lookup_socket(sockets, name, renames)
 
 def create_socket(node_tree, name, desc, dir, type):
     if hasattr(node_tree, "interface"):
@@ -116,13 +202,13 @@ def build_interface(matname, node_tree, ntcfg):
                 set_property(input, "min_value", value)
             if ip.HasValue("max_value"):
                 value = ip.GetValue("max_value")
-                set_property(input, "min_value", value)
+                set_property(input, "max_value", value)
     if ntcfg.HasNode("outputs"):
         outputs = ntcfg.GetNode("outputs")
         for op in outputs.GetNodes("output"):
             type = typemap[op.GetValue("type")]
             name = op.GetValue("name")
-            desc = ip.GetValue("description") or ""
+            desc = op.GetValue("description") or ""
             create_socket(node_tree, name, desc, "OUTPUT", type)
 
 def build_nodes(matname, node_tree, ntcfg):
@@ -137,7 +223,10 @@ def build_nodes(matname, node_tree, ntcfg):
     nodes = node_tree.nodes
     for n in ntcfg.GetNode("nodes").nodes:
         sntype, sndata, line = n.name, n, n.line
+        if sntype in legacy_nodes:
+            sntype = legacy_nodes[sntype][0]
         sn = nodes.new(sntype)
+        in_renames, out_renames = socket_renames(sn)
         for snvalue in sndata.values:
             a, v = snvalue.name, snvalue.value
             v = v.strip()
@@ -163,10 +252,13 @@ def build_nodes(matname, node_tree, ntcfg):
                         continue
                     value = ip.GetValue("default_value")
                     name = ip.GetValue("name")
+                    if name in in_renames and in_renames[name] is None:
+                        # input removed from blender, nothing to set
+                        continue
                     if name in use_index:
                         input = sn.inputs[i]
-                    elif name in sn.inputs:
-                        input = sn.inputs[name]
+                    elif lookup_socket(sn.inputs, name, in_renames):
+                        input = lookup_socket(sn.inputs, name, in_renames)
                     elif sntype == "ShaderNodeVectorMath" and name == "Scale":
                         input = sn.inputs[1]
                         set_property(input, "default_value", value)
@@ -191,10 +283,16 @@ def build_nodes(matname, node_tree, ntcfg):
     for ln in linknodes.GetNodes("link"):
         from_node = nodes[ln.GetValue("from_node")]
         to_node = nodes[ln.GetValue("to_node")]
-        from_socket = find_socket(from_node.outputs, ln.GetValue("from_socket"))
-        to_socket = find_socket(to_node.inputs, ln.GetValue("to_socket"))
+        from_socket = find_socket(from_node.outputs, ln.GetValue("from_socket"),
+                                  socket_renames(from_node)[1])
+        to_socket = find_socket(to_node.inputs, ln.GetValue("to_socket"),
+                                socket_renames(to_node)[0])
         if from_socket and to_socket:
             links.new(from_socket, to_socket)
+        else:
+            print(f"WARNING: {matname}: could not link "
+                  f"{ln.GetValue('from_node')}:{ln.GetValue('from_socket')} -> "
+                  f"{ln.GetValue('to_node')}:{ln.GetValue('to_socket')}")
 
 def call_update(item, prop, context):
     annotations = item.__annotations__[prop]
@@ -260,15 +358,23 @@ def create_nodes(mat):
         matcfg = cfg.GetNode("Material")
         for value in matcfg.values:
             name, val = value.name, value.value
-            set_property(mat, name, val)
-        if mat.use_nodes:
+            if name in legacy_material_props:
+                legacy_material_props[name](mat, val)
+            elif name in obsolete_material_props and not hasattr(mat, name):
+                pass
+            elif name == "use_nodes" and not hasattr(mat, name):
+                # Blender 5.0+: materials always use nodes
+                pass
+            else:
+                set_property(mat, name, val)
+        if getattr(mat, "use_nodes", True):
             links = mat.node_tree.links
             nodes = mat.node_tree.nodes
             while len(links):
                 links.remove(links[0])
             while len(nodes):
                 nodes.remove(nodes[0])
-        if mat.use_nodes and matcfg.HasNode("node_tree"):
+        if getattr(mat, "use_nodes", True) and matcfg.HasNode("node_tree"):
             build_nodes(mat.name, mat.node_tree, matcfg.GetNode("node_tree"))
     else:
         print(f"WARNING: unknown shader: {shaderName}")

@@ -21,7 +21,7 @@
 
 from .. import register_submodules
 
-from .preferences import package_name, Preferences
+from .preferences import package_name, preset_name, Preferences
 
 submodule_names = (
     "colorpalettes",

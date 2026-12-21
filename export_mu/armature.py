@@ -25,7 +25,7 @@ from mathutils import Vector, Quaternion
 from ..mu import MuObject, MuTransform, MuTagLayer
 from ..utils import strip_nnn, collect_armature_modifiers
 
-from .export import make_obj_core
+from .export import make_obj_core, make_obj
 from .mesh import create_skinned_mesh
 
 def bone_transform(bone, obj):
@@ -45,12 +45,19 @@ def export_bone(bone, mu, armature, bone_children, path, parent_tag_and_layer=No
         path += "/"
     path += bone.name
     mubone = MuObject()
-    obj = bone_children.get(bone.name)
+    objs = bone_children.get(bone.name, [])
+    obj = objs[0] if objs else None
     armature.bone_paths[f'pose.bones["{bone.name}"]'] = path
     mubone.transform = bone_transform(bone, obj)
     
     if obj:
+        # the first object parented to the bone becomes the bone's object,
+        # any others are exported as children of the bone
         make_obj_core(mu, obj, path, mubone)
+        for o in objs[1:]:
+            child = make_obj(mu, o, path)
+            if child:
+                mubone.children.append(child)
     else:
         mubone.tag_and_layer = MuTagLayer()
         if parent_tag_and_layer:

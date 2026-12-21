@@ -27,11 +27,17 @@ from bpy.props import StringProperty, BoolProperty
 
 from . import colorpalettes
 
-package_name = __package__.split(".")[0]
+# The add-on's full module name. For a legacy add-on this is "io_object_mu",
+# but when installed as an extension (Blender 4.2+) it is something like
+# "bl_ext.user_default.io_object_mu"
+package_name = __package__.rpartition(".")[0]
+# Name used for the add-on's preset directories
+preset_name = package_name.rpartition(".")[2]
 
 def install_presets(dstsubdir, srcsubdir):
-    presets=bpy.utils.script_paths()
-    dst = "/".join((presets[-1], "presets", dstsubdir))
+    dst = bpy.utils.user_resource('SCRIPTS',
+                                  path=os.path.join("presets", dstsubdir),
+                                  create=True)
     src=os.path.dirname(os.path.abspath(__file__)) + "/" + srcsubdir
     if not os.access(dst, os.F_OK):
         os.makedirs(dst)
@@ -56,7 +62,7 @@ class KSPMU_OT_InstallShaders(bpy.types.Operator):
         return True
 
     def execute(self, context):
-        install_presets(package_name + "/shaders", "shaders")
+        install_presets(preset_name + "/shaders", "shaders")
         self.report({'INFO'}, 'Shader presets installed.')
         return {'FINISHED'}
 
@@ -69,7 +75,7 @@ class KSPMU_OT_InstallCfgTemplates(bpy.types.Operator):
         return True
 
     def execute(self, context):
-        install_presets(package_name + "/kspcfg", "cfgtemplates")
+        install_presets(preset_name + "/kspcfg", "cfgtemplates")
         self.report({'INFO'}, 'Config templates installed.')
         return {'FINISHED'}
 
