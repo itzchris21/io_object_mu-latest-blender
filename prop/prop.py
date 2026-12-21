@@ -28,7 +28,7 @@ from bpy.props import StringProperty, EnumProperty
 
 from ..preferences import Preferences
 from ..cfgnode import ConfigNode, ConfigNodeError
-from ..utils import collect_objects, strip_nnn, util_collection
+from ..utils import collect_objects, strip_nnn, util_collection, id_is_valid
 from ..model import compile_model, instantiate_model
 
 def loaded_props_collection():
@@ -51,6 +51,9 @@ class Prop:
         self.name = cfg.GetValue("name")
         self.model = None
     def get_model(self):
+        if not id_is_valid(self.model):
+            # never loaded, or removed (undo, deleted, new file...)
+            self.model = None
         if not self.model:
             self.model = compile_model(self.db, self.path, "prop", self.name,
                                        self.cfg, loaded_props_collection())

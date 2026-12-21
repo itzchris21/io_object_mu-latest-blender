@@ -26,7 +26,7 @@ from mathutils import Vector, Quaternion
 from ..cfgnode import ConfigNode
 from ..cfgnode import parse_float
 from ..model import compile_model
-from ..utils import util_collection
+from ..utils import util_collection, id_is_valid
 
 def loaded_parts_collection():
     return util_collection("loaded_parts")
@@ -59,6 +59,9 @@ class Part:
         if cfg.HasValue("rescaleFactor"):
             self.rescaleFactor = parse_float(cfg.GetValue("rescaleFactor"))
     def get_model(self):
+        if not id_is_valid(self.model):
+            # never loaded, or removed (undo, deleted, new file...)
+            self.model = None
         if not self.model:
             self.model = compile_model(self.db, self.path, "part", self.name,
                                        self.cfg, loaded_parts_collection())

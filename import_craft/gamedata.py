@@ -160,6 +160,14 @@ class GameData:
         if type(self.models[url]) == type(""):
             path = self.models[url]
             self.models[url] = Model(path, url)
+        elif not self.models[url].is_valid():
+            # the model's collection was removed (undo, deleted, new file...)
+            model = self.models[url]
+            if not model.path:
+                # preloaded from the blend file, so can't be reloaded
+                del self.models[url]
+                return None
+            self.models[url] = Model(model.path, url)
         return self.models[url]
 
 gamedata = None

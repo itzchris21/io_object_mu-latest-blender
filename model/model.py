@@ -26,7 +26,7 @@ from mathutils import Vector, Quaternion
 
 from ..import_mu import import_mu
 from ..cfgnode import parse_vector
-from ..utils import util_collection
+from ..utils import util_collection, id_is_valid
 
 def compile_model(db, path, type, name, cfg, collection):
     nodes = cfg.GetNodes("MODEL")
@@ -46,6 +46,9 @@ def compile_model(db, path, type, name, cfg, collection):
             if n.HasValue("scale"):
                 scale = parse_vector(n.GetValue("scale"))
             mdl = db.model(submodelname)
+            if not mdl:
+                print(f"{name}: model {submodelname} not found in GameData")
+                continue
             obj = mdl.instantiate(f"{name}:submodel", position, rotation, scale)
             model.objects.link(obj)
             obj.parent = root
@@ -98,9 +101,8 @@ class Model:
         modelname = "model:" + url
         print(modelname)
         loaded_models = loaded_models_collection()
-        if modelname in loaded_models:
-            model = loaded_models[modelname]
-        else:
+        model = bpy.data.collections.get(modelname)
+        if model is None:
             model = bpy.data.collections.new(modelname)
             loaded_models.children.link(model)
             obj, mu = import_mu(model, path, False, False)
@@ -108,5 +110,9 @@ class Model:
             obj.rotation_quaternion = Quaternion((1,0,0,0))
             obj.scale = Vector((1,1,1))
         self.model = model
+        self.path = path
+        self.url = url
+    def is_valid(self):
+        return id_is_valid(self.model)
     def instantiate(self, name, loc, rot, scale):
         return instantiate_model(self.model, name, loc, rot, scale)

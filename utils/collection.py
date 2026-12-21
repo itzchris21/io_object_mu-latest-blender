@@ -23,6 +23,19 @@ import bpy
 
 from .scene import util_scene
 
+def id_is_valid(id):
+    """True if id still refers to existing blender data.
+
+    Python references to blender data become invalid when the data is
+    removed, which also happens on undo/redo and when loading a file."""
+    if id is None:
+        return False
+    try:
+        id.name
+    except ReferenceError:
+        return False
+    return True
+
 def util_collection(name):
     scene = util_scene()
     if name not in bpy.data.collections:

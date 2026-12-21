@@ -24,7 +24,7 @@ try:
 except ModuleNotFoundError:
     pass
 else:
-    from .collection import util_collection
+    from .collection import util_collection, id_is_valid
     from .object import set_transform, create_data_object
     from .object import collect_objects, collect_collections
     from .object import collect_hierarchy_objects
