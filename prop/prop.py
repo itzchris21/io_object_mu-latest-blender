@@ -69,17 +69,14 @@ class Prop:
         obj.muproperties.modelType = 'PROP'
         return obj
 
-gamedata = None
 def import_prop(filepath):
     try:
         propcfg = ConfigNode.loadfile(filepath)
     except ConfigNodeError as e:
         print(filepath+e.message)
         return
-    global gamedata
-    if not gamedata:
-        from ..import_craft.gamedata import GameData
-        gamedata = GameData(Preferences().GameData)
+    from ..import_craft.gamedata import get_gamedata
+    gamedata = get_gamedata()
     if filepath[:len(gamedata.root)] == gamedata.root:
         #the prop is in GameData
         propnode = propcfg.GetNode("PROP")

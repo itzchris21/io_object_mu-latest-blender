@@ -20,7 +20,11 @@
 # <pep8 compliant>
 import os
 
+import bpy
+
 from ..cfgnode import ConfigNode, ConfigNodeError
+from ..import_mu.exception import MuImportError
+from ..preferences import Preferences
 from ..model import Model
 from .part import Part
 from ..prop import Prop
@@ -159,3 +163,29 @@ class GameData:
         return self.models[url]
 
 gamedata = None
+
+def normalize_gamedata_path(path):
+    # The preference is a DIR_PATH, so it may be relative to the blend file
+    # ("//...") and, on Windows, use backslashes.
+    path = os.path.normpath(bpy.path.abspath(path)) if path else ""
+    path = path.replace("\\", "/")
+    if path[-1:] == "/":
+        path = path[:-1]
+    return path
+
+def get_gamedata():
+    """Return the GameData database for the GameData path set in the
+    add-on's preferences, (re)building it if the path has changed."""
+    global gamedata
+    path = normalize_gamedata_path(Preferences().GameData)
+    if not path:
+        raise MuImportError("GameData", "The KSP GameData path is not set. "
+                            "Set it in Edit > Preferences > Add-ons > "
+                            "Mu model format (KSP).")
+    if not os.path.isdir(path):
+        raise MuImportError("GameData", f"GameData path \"{path}\" is not "
+                            "a directory. Check the path in the add-on's "
+                            "preferences.")
+    if gamedata is None or gamedata.root != path:
+        gamedata = GameData(path)
+    return gamedata

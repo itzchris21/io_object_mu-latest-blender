@@ -25,10 +25,9 @@ from bpy.props import StringProperty
 from ..import_mu import MuImportError
 from ..cfgnode import ConfigNode, ConfigNodeError
 from ..cfgnode import parse_vector, parse_quaternion
-from ..preferences import Preferences
 from ..utils import util_collection
 
-from .gamedata import GameData, gamedata
+from .gamedata import get_gamedata
 
 def craft_collection():
     return util_collection("craft_collection")
@@ -39,9 +38,7 @@ def select_objects(obj):
         select_objects(o)
 
 def import_craft(filepath):
-    global gamedata
-    if not gamedata:
-        gamedata = GameData(Preferences().GameData)
+    gamedata = get_gamedata()
     try:
         craft = ConfigNode.loadfile(filepath)
     except ConfigNodeError as e:
@@ -53,10 +50,15 @@ def import_craft(filepath):
     vessel = bpy.data.collections.new(craft_name)
     craft_collection().children.link(vessel)
     root_pos = None
+    missing = set()
     for p in craft.GetNodes("PART"):
         pname = p.GetValue("part").split("_")[0]
         pos = parse_vector(p.GetValue("pos"))
         rot = parse_quaternion(p.GetValue("rot"))
+        if pname not in gamedata.parts:
+            # most likely a part from a mod that is not installed
+            missing.add(pname)
+            continue
         part = gamedata.parts[pname].get_model()
         if root_pos == None:
             root_pos = pos
@@ -69,7 +71,11 @@ def import_craft(filepath):
     obj.instance_collection = vessel
     obj.location = bpy.context.scene.cursor.location
     bpy.context.layer_collection.collection.objects.link(obj)
-    return obj
+    messages = []
+    if missing:
+        messages.append(({'WARNING'}, "Parts not found in GameData (skipped): "
+                         + ", ".join(sorted(missing))))
+    return obj, messages
 
 def import_craft_op(self, context, filepath):
     operator = self
@@ -77,11 +83,13 @@ def import_craft_op(self, context, filepath):
     bpy.context.preferences.edit.use_global_undo = False
 
     try:
-        obj = import_craft(filepath)
+        obj, messages = import_craft(filepath)
     except MuImportError as e:
         operator.report({'ERROR'}, e.message)
         return {'CANCELLED'}
     else:
+        for m in messages:
+            operator.report(m[0], m[1])
         for o in bpy.context.scene.objects:
             o.select_set(False)
         select_objects(obj)
