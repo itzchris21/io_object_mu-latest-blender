@@ -20,7 +20,7 @@
 # <pep8 compliant>
 import bpy
 from bpy_extras.io_utils import ImportHelper
-from bpy.props import StringProperty
+from bpy.props import StringProperty, BoolProperty
 
 from ..import_mu import MuImportError
 from ..cfgnode import ConfigNode, ConfigNodeError
@@ -77,7 +77,40 @@ def import_craft(filepath):
                          + ", ".join(sorted(missing))))
     return obj, messages
 
-def import_craft_op(self, context, filepath):
+def collect_hierarchy(obj, objs=None):
+    if objs is None:
+        objs = []
+    objs.append(obj)
+    for o in obj.children:
+        collect_hierarchy(o, objs)
+    return objs
+
+def make_craft_real(context, obj, single_user):
+    """Convert the craft's (nested) collection instances into real objects
+    so the parts and their meshes can be selected and edited."""
+    view_layer = context.view_layer
+    for o in view_layer.objects:
+        o.select_set(False)
+    obj.select_set(True)
+    view_layer.objects.active = obj
+    # use_hierarchy converts the nested craft -> part -> model instances in
+    # one go, use_base_parent keeps the craft object as the root
+    bpy.ops.object.duplicates_make_real(use_base_parent=True,
+                                        use_hierarchy=True)
+    if single_user:
+        objs = collect_hierarchy(obj)
+        for o in view_layer.objects:
+            o.select_set(False)
+        for o in objs:
+            if o.name in view_layer.objects:
+                o.select_set(True)
+        # give every part its own copy of its mesh data so editing one
+        # part doesn't change all the others of the same type
+        bpy.ops.object.make_single_user(type='SELECTED_OBJECTS',
+                                        object=True, obdata=True)
+
+def import_craft_op(self, context, filepath, make_real=False,
+                    single_user=False):
     operator = self
     undo = bpy.context.preferences.edit.use_global_undo
     bpy.context.preferences.edit.use_global_undo = False
@@ -90,6 +123,8 @@ def import_craft_op(self, context, filepath):
     else:
         for m in messages:
             operator.report(m[0], m[1])
+        if make_real:
+            make_craft_real(context, obj, single_user)
         for o in bpy.context.scene.objects:
             o.select_set(False)
         select_objects(obj)
@@ -107,6 +142,26 @@ class KSPMU_OT_ImportCraft(bpy.types.Operator, ImportHelper):
 
     filename_ext = ".craft"
     filter_glob: StringProperty(default="*.craft", options={'HIDDEN'})
+
+    make_real: BoolProperty(
+        name="Editable (real objects)",
+        description="Convert the craft's parts from collection instances "
+                    "into real objects that can be selected and edited",
+        default=False)
+
+    single_user: BoolProperty(
+        name="Independent meshes",
+        description="Give every part its own copy of its mesh data, so "
+                    "editing one part doesn't change the other parts of "
+                    "the same type (uses more memory)",
+        default=False)
+
+    def draw(self, context):
+        layout = self.layout
+        layout.prop(self, "make_real")
+        row = layout.row()
+        row.enabled = self.make_real
+        row.prop(self, "single_user")
 
     def execute(self, context):
         keywords = self.as_keywords (ignore=("filter_glob",
