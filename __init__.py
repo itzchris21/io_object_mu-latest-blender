@@ -22,12 +22,12 @@
 bl_info = {
     "name": "Mu model format (KSP)",
     "author": "Bill Currie",
-    "blender": (2, 80, 0),
+    "blender": (4, 2, 0),
     "api": 35622,
     "location": "File > Import-Export",
     "description": "Import-Export KSP Mu format files. (.mu)",
     "warning": "not even alpha",
-    "wiki_url": "",
+    "doc_url": "https://github.com/taniwha/io_object_mu/wiki",
     "tracker_url": "",
 #    "support": 'OFFICIAL',
     "category": "Import-Export"}
@@ -107,6 +107,7 @@ def unregister():
             menu[0].remove(menu[1])
         for cls in reversed(mod[0]):
             unregister_class(cls)
+    registered_submodules.clear()
 
 if __name__ == "__main__":
     register()

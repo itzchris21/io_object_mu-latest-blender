@@ -27,14 +27,14 @@ from . import shader
 class IO_OBJECT_MU_MT_shader_presets(bpy.types.Menu):
     bl_label = "Shader Presets"
     bl_idname = "IO_OBJECT_MU_MT_shader_presets"
-    preset_subdir = preferences.package_name + "/shaders"
+    preset_subdir = preferences.preset_name + "/shaders"
     preset_operator = "script.execute_preset"
     draw = bpy.types.Menu.draw_preset
 
     @classmethod
     def reset_cb(cls, context):
         mat = context.material
-        if mat.use_nodes:
+        if mat.node_tree:
             mat.node_tree.nodes.clear()
             mat.node_tree.links.clear()
 

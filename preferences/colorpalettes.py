@@ -89,7 +89,8 @@ def material_generate(prefix, data):
             mat = bpy.data.materials.new(name)
         mat.use_fake_user = True
         mat.diffuse_color = color
-        mat.use_nodes = True
+        if hasattr(mat, "use_nodes"):
+            mat.use_nodes = True  # always true as of Blender 5.0
         bsdf = mat.node_tree.nodes["Principled BSDF"]
         bsdf.inputs[0].default_value = color
 

@@ -24,6 +24,7 @@ from mathutils import Vector, Quaternion
 
 from ..mu import MuAnimation, MuClip, MuCurve, MuKey
 from ..utils import strip_nnn
+from ..utils.action import action_fcurves, strip_fcurves
 
 from .light import light_types, light_power
 
@@ -36,7 +37,7 @@ def shader_animations(mat, path):
             continue
         anims = []
         strip = track.strips[0]
-        for curve in strip.action.fcurves:
+        for curve in strip_fcurves(strip):
             dp = curve.data_path.split(".")
             if dp[0] == "mumatprop" and dp[1] in ["color", "vector", "float2", "float3"]:
                 anims.append((track, path, mat))
@@ -63,7 +64,7 @@ def object_animations(obj, path):
         # opened for tweaking, so export action only if there are no nla tracks
         if not animations and obj.animation_data.action:
             action = obj.animation_data.action
-            animations[action.name] = [(action, path, typ)]
+            animations[action.name] = [(obj.animation_data, path, typ)]
     return animations
 
 def extend_animations(animations, anims):
@@ -303,9 +304,14 @@ def make_animations(mu, animations, anim_root):
                 print(f"Object path not found: {path}")
                 continue
             path = path[len(anim_root) + 1:]
-            action = track if isinstance(track, bpy.types.Action) else track.strips[0].action
-            if action:
-                for curve in action.fcurves:
+            if isinstance(track, bpy.types.AnimData):
+                # active action (no NLA tracks)
+                fcurves = action_fcurves(track.action,
+                                         getattr(track, "action_slot", None))
+            else:
+                fcurves = strip_fcurves(track.strips[0])
+            if fcurves:
+                for curve in fcurves:
                     curve_data = make_curve(mu, muobj, curve, path, typ)
                     if curve_data:
                         clip.curves.append(curve_data)

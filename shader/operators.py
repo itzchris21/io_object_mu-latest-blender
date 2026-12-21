@@ -25,6 +25,7 @@ from bpy.props import StringProperty
 from bl_operators.presets import AddPresetBase
 from .shader_extract import record_material
 from .shader import create_nodes
+from .. import preferences
 
 class KSPMU_OT_MuShaderPropExpand(bpy.types.Operator):
     '''Expand/collapse mu shader property set'''
@@ -71,7 +72,7 @@ class IO_OBJECT_MU_OT_shader_presets(AddPresetBase, bpy.types.Operator):
     bl_label = "Shaders"
     bl_description = "Mu Shader Presets"
     preset_menu = "IO_OBJECT_MU_MT_shader_presets"
-    preset_subdir = "io_object_mu/shaders"
+    preset_subdir = preferences.preset_name + "/shaders"
 
     preset_defines = [
         "mat = bpy.context.material.mumatprop"

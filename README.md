@@ -15,6 +15,24 @@ will be preserved if mu.py is used to copy a .mu file. This is a bug.
 * mu.py always writes version 5 .mu files.
 * it may still break, back up your work.
 
+Blender version
+===============
+
+This version targets Blender 4.2 through 5.x and has been tested with
+Blender 5.3.1. It can be installed either as an extension or as a legacy
+add-on:
+
+* Extension: build a package with
+  `blender --command extension build --source-dir path/to/io_object_mu`,
+  then drag the resulting `io_object_mu-<version>.zip` into Blender, or use
+  Edit > Preferences > Get Extensions > Install from Disk.
+* Legacy add-on: copy (or symlink) this directory as `io_object_mu` into
+  your Blender `scripts/addons` directory.
+
+Shader configs written for older Blender versions (Separate/Combine RGB
+nodes, pre-4.0 Principled BSDF socket names, `shadow_method`, etc.) are
+translated to their current equivalents when materials are built.
+
 Further Reading
 ===============
 

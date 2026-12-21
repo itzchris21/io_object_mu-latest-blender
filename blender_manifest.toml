@@ -1,0 +1,31 @@
+schema_version = "1.0.0"
+
+id = "io_object_mu"
+version = "1.0.0"
+name = "Mu model format (KSP)"
+tagline = "Import and export Kerbal Space Program .mu model files"
+maintainer = "Bill Currie"
+type = "add-on"
+
+website = "https://github.com/taniwha/io_object_mu/wiki"
+
+tags = ["Import-Export"]
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:GPL-2.0-or-later",
+]
+
+[permissions]
+files = "Import/export .mu models, textures and KSP config files"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "/.github/",
+  "*.zip",
+  "/test-*.py",
+  "/mass-export.py",
+]

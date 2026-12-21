@@ -23,6 +23,7 @@ import bpy
 from mathutils import Vector, Quaternion
 from math import pi
 from .light import light_power
+from ..utils.action import new_fcurve, assign_strip_slot
 
 #mess with the heads of 6.28... fans :P
 tau = pi / 180
@@ -83,10 +84,10 @@ def shader_property(obj, prop):
                 return mat, path, rnaIndex
     return None
 
-def create_fcurve(action, curve, propmap):
+def create_fcurve(action, id, curve, propmap):
     dp, ind, mult = propmap
     fps = bpy.context.scene.render.fps
-    fc = action.fcurves.new(data_path = dp, index = ind)
+    fc = new_fcurve(action, id, dp, ind)
     fc.keyframe_points.add(len(curve.keys))
     for i, key in enumerate(curve.keys):
         x,y = key.time * fps + bpy.context.scene.frame_start, key.value * mult
@@ -162,7 +163,7 @@ def create_action(mu, path, clip):
         if actpath not in actions:
             actions[actpath] = bpy.data.actions.new(name), obj
         act, obj = actions[actpath]
-        fcurve = create_fcurve(act, curve, fullpropmap)
+        fcurve = create_fcurve(act, obj, curve, fullpropmap)
         if hasattr(muobj, "bone"):
             if not hasattr(muobj, "fcurves"):
                 muobj.fcurves = {}
@@ -226,7 +227,8 @@ def create_action(mu, path, clip):
             obj.animation_data_create()
         track = obj.animation_data.nla_tracks.new()
         track.name = clip.name
-        track.strips.new(act.name, 1, act)
+        strip = track.strips.new(act.name, 1, act)
+        assign_strip_slot(strip, obj)
 
 def create_object_paths(mu):
     def recurse (mu, obj, parent_names, parent):

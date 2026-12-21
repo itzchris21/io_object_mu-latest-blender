@@ -31,7 +31,7 @@ class TEXT_MT_templates_kspcfg(Menu):
 
     def draw (self, context):
         self.path_menu(
-            bpy.utils.preset_paths(preferences.package_name + "/kspcfg"),
+            bpy.utils.preset_paths(preferences.preset_name + "/kspcfg"),
             "text.open",
             props_default={"internal": True},
         )

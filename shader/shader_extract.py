@@ -80,13 +80,36 @@ node_common = {
 
 node_groups = set()
 
+# reverse of shader.typemap
+socket_types = {
+    "NodeSocketFloat": 'VALUE',
+    "NodeSocketColor": 'RGBA',
+    "NodeSocketShader": 'SHADER',
+    "NodeSocketVector": 'VECTOR',
+}
+
+def socket_type(socket):
+    if hasattr(socket, "type"):
+        return socket.type
+    # Blender 4.0+ node tree interface socket
+    return socket_types.get(socket.socket_type, socket.socket_type)
+
+def interface_sockets(node_tree, in_out):
+    if hasattr(node_tree, "interface"):
+        # Blender 4.0+
+        return [item for item in node_tree.interface.items_tree
+                if item.item_type == 'SOCKET' and item.in_out == in_out]
+    if in_out == 'INPUT':
+        return node_tree.inputs
+    return node_tree.outputs
+
 def record_inputs(treenode, inputs):
     if not inputs:
         return
     node = treenode.AddNewNode("inputs")
     for input in inputs:
         ip = node.AddNewNode ("input")
-        ip.AddValue ("type", input.type)
+        ip.AddValue ("type", socket_type(input))
         ip.AddValue ("name", input.name)
         if input.bl_socket_idname in ["NodeSocketFloat", "NodeSocketFloatFactor"]:
             ip.AddValue("default_value", input.default_value)
@@ -102,7 +125,7 @@ def record_outputs(treenode, outputs):
     node = treenode.AddNewNode("outputs")
     for output in outputs:
         op = node.AddNewNode ("output")
-        op.AddValue ("type", output.type)
+        op.AddValue ("type", socket_type(output))
         op.AddValue ("name", output.name)
         
 def record_texture_mapping(texmap):
@@ -150,7 +173,8 @@ def record_node(node):
     out = cfgnode.ConfigNode()
     out.AddValue("location", tuple(node.location))
     out.AddValue("width", node.width)
-    out.AddValue("width_hidden", node.width_hidden)
+    if hasattr(node, "width_hidden"):   # removed in Blender 4.x
+        out.AddValue("width_hidden", node.width_hidden)
     out.AddValue("height", node.height)
     out.AddValue("name", repr(node.name))
     out.AddValue("label", repr(node.label))
@@ -162,7 +186,8 @@ def record_node(node):
     out.AddValue("show_preview", node.show_preview)
     out.AddValue("hide", node.hide)
     out.AddValue("mute", node.mute)
-    out.AddValue("show_texture", node.show_texture)
+    if hasattr(node, "show_texture"):
+        out.AddValue("show_texture", node.show_texture)
     out.AddNode("inputs", record_node_inputs(node))
     out.AddNode("outputs", record_node_outputs(node))
     for a in dir(node):
@@ -216,30 +241,41 @@ def record_node_tree(node_tree, treenode):
     treenode.AddValue("tag", node_tree.tag)
     record_nodes(treenode, node_tree.nodes)
     record_links(treenode, node_tree.links)
-    record_inputs(treenode, node_tree.inputs)
-    record_outputs(treenode, node_tree.outputs)
+    record_inputs(treenode, interface_sockets(node_tree, 'INPUT'))
+    record_outputs(treenode, interface_sockets(node_tree, 'OUTPUT'))
+
+material_props = (
+    "blend_method",
+    "shadow_method",            # removed in Blender 4.2
+    "surface_render_method",    # Blender 4.2+
+    "use_transparent_shadow",   # Blender 4.2+
+    "alpha_threshold",
+    "show_transparent_back",
+    "use_backface_culling",
+    "use_screen_refraction",
+    "use_sss_translucency",     # removed in Blender 4.2
+    "refraction_depth",
+    "preview_render_type",
+    "use_preview_world",
+    "pass_index",
+    "use_nodes",                # always true as of Blender 5.0
+    "diffuse_color",
+    "specular_color",
+    "roughness",
+    "specular_intensity",
+    "metallic",
+)
 
 def record_material(mat):
     matnode = cfgnode.ConfigNode()
-    matnode.AddValue("blend_method", mat.blend_method)
-    matnode.AddValue("shadow_method", mat.shadow_method)
-    matnode.AddValue("alpha_threshold", mat.alpha_threshold)
-    matnode.AddValue("show_transparent_back", mat.show_transparent_back)
-    matnode.AddValue("use_backface_culling", mat.use_backface_culling)
-    matnode.AddValue("use_screen_refraction", mat.use_screen_refraction)
-    matnode.AddValue("use_sss_translucency", mat.use_sss_translucency)
-    matnode.AddValue("refraction_depth", mat.refraction_depth)
-    matnode.AddValue("use_sss_translucency", mat.use_sss_translucency)
-    matnode.AddValue("preview_render_type", mat.preview_render_type)
-    matnode.AddValue("use_preview_world", mat.use_preview_world)
-    matnode.AddValue("pass_index", mat.pass_index)
-    matnode.AddValue("use_nodes", mat.use_nodes)
-    matnode.AddValue("diffuse_color", tuple(mat.diffuse_color))
-    matnode.AddValue("specular_color", tuple(mat.specular_color))
-    matnode.AddValue("roughness", mat.roughness)
-    matnode.AddValue("specular_intensity", mat.specular_intensity)
-    matnode.AddValue("metallic", mat.metallic)
-    if mat.use_nodes:
+    for prop in material_props:
+        if not hasattr(mat, prop):
+            continue
+        value = getattr(mat, prop)
+        if hasattr(value, "__len__") and not isinstance(value, str):
+            value = tuple(value)
+        matnode.AddValue(prop, value)
+    if getattr(mat, "use_nodes", True):
         treenode = matnode.AddNewNode("node_tree")
         record_node_tree(mat.node_tree, treenode)
     node = cfgnode.ConfigNode()
