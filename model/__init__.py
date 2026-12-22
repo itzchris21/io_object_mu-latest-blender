@@ -21,7 +21,7 @@
 
 from .. import register_submodules
 
-from .model import Model, compile_model, instantiate_model
+from .model import Model, compile_model, instantiate_model, model_key
 
 submodule_names = (
 )

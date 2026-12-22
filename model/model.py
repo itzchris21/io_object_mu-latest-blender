@@ -19,6 +19,7 @@
 
 # <pep8 compliant>
 import os
+import zlib
 from math import pi
 
 import bpy
@@ -45,7 +46,7 @@ def compile_model(db, path, type, name, cfg, collection):
                 rotation = parse_vector(n.GetValue("rotation"))
             if n.HasValue("scale"):
                 scale = parse_vector(n.GetValue("scale"))
-            mdl = db.model(submodelname)
+            mdl = db.model(submodelname, db.texture_map(n))
             if not mdl:
                 print(f"{name}: model {submodelname} not found in GameData")
                 continue
@@ -65,6 +66,15 @@ def compile_model(db, path, type, name, cfg, collection):
     model.mumodelprops.name = name
     model.mumodelprops.type = type
     return model
+
+def model_key(url, texture_map=None):
+    """Key (and collection name suffix) for a model loaded with the given
+    texture replacements: the same model with different textures needs
+    its own copy."""
+    if not texture_map:
+        return url
+    desc = ";".join(f"{k}={v}" for k, v in sorted(texture_map.items()))
+    return f"{url}@{zlib.crc32(desc.encode()):08x}"
 
 def loaded_models_collection():
     return util_collection("loaded_models")
@@ -97,7 +107,7 @@ class Model:
                 url = g.name[6:]
                 preloaded[url] = Model(None, url)
         return preloaded
-    def __init__(self, path, url):
+    def __init__(self, path, url, texture_map=None, find_texture=None):
         modelname = "model:" + url
         print(modelname)
         loaded_models = loaded_models_collection()
@@ -105,7 +115,9 @@ class Model:
         if model is None:
             model = bpy.data.collections.new(modelname)
             loaded_models.children.link(model)
-            obj, mu = import_mu(model, path, False, False)
+            obj, mu = import_mu(model, path, False, False,
+                                texture_map=texture_map,
+                                find_texture=find_texture)
             obj.location = Vector((0, 0, 0))
             obj.rotation_quaternion = Quaternion((1,0,0,0))
             obj.scale = Vector((1,1,1))

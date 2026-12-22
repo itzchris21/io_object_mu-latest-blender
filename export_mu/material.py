@@ -20,11 +20,14 @@
 # <pep8 compliant>
 
 from ..mu import MuMaterial, MuTexture, MuMatTex
+from ..utils import strip_nnn
 
 def make_texture(mu, tex):
     if tex.tex and tex.tex not in mu.textures:
         mutex = MuTexture()
-        mutex.name = tex.tex
+        # the image may have a .NNN suffix if it was imported alongside a
+        # texture with the same name
+        mutex.name = strip_nnn(tex.tex)
         mutex.type = tex.type
         mutex.index = len(mu.textures)
         mu.textures[tex.tex] = mutex

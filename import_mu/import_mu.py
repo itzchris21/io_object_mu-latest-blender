@@ -193,15 +193,16 @@ def create_armatures(mu):
     else:
         scan_for_skins(mu, mu.obj)
 
-def process_mu(mu, mudir):
-    create_textures(mu, mudir)
+def process_mu(mu, mudir, texture_map=None, find_texture=None):
+    create_textures(mu, mudir, texture_map, find_texture)
     create_materials(mu)
     create_object_paths(mu)
     create_armatures(mu)
     mu.imported_objects = set()
     return create_object(mu, mu.obj, None)
 
-def import_mu(collection, filepath, create_colliders, force_armature, force_mesh=False):
+def import_mu(collection, filepath, create_colliders, force_armature,
+              force_mesh=False, texture_map=None, find_texture=None):
     mu = Mu()
     mu.messages = []
     mu.create_colliders = create_colliders
@@ -212,7 +213,8 @@ def import_mu(collection, filepath, create_colliders, force_armature, force_mesh
         raise MuImportError("Mu", "Unrecognized format: magic %x version %d"
                                   % (mu.magic, mu.version))
 
-    return process_mu(mu, os.path.dirname(filepath)), mu
+    return process_mu(mu, os.path.dirname(filepath),
+                      texture_map, find_texture), mu
 
 # Add a handler for MuParticles
 def handle_mu_particles(mu, muobj, component, objname):

@@ -307,7 +307,12 @@ def set_tex(mu, dst, src, context):
         if src.index < 0:
             raise IndexError  # ick, but it works
         tex = mu.textures[src.index]
-        if tex.name[-4:] in [".dds", ".png", ".tga", ".mbm"]:
+        images = getattr(mu, "texture_images", {})
+        if src.index in images:
+            # the name of the image actually loaded for the texture (may
+            # have a .NNN suffix if another texture had the same name)
+            dst.tex = images[src.index]
+        elif tex.name[-4:] in [".dds", ".png", ".tga", ".mbm"]:
             dst.tex = tex.name[:-4]
         else:
             dst.tex = tex.name
@@ -345,8 +350,28 @@ def make_shader_tex_prop(mu, muprop, blendprop, context):
         item.name = k
         set_tex(mu, item, muprop[k], context)
 
-def create_nodes(mat):
+def fallback_shader(texture_names):
+    """Pick a known KSP shader to display a material whose shader there is
+    no config for (eg, mod shaders such as Textures Unlimited's, or Unity's
+    Standard shader), from the textures the material uses. The material
+    keeps its own shader name and properties, so it exports unchanged."""
+    bump = "_BumpMap" in texture_names
+    emissive = "_Emissive" in texture_names
+    if bump and emissive:
+        return "KSP/Emissive/Bumped Specular"
+    if bump:
+        return "KSP/Bumped"
+    if emissive:
+        return "KSP/Emissive/Diffuse"
+    return "KSP/Diffuse"
+
+def create_nodes(mat, fallback=None):
     shaderName = mat.mumatprop.shaderName
+    if shaderName not in shader_configs:
+        if fallback is None:
+            fallback = fallback_shader(mat.mumatprop.texture.properties.keys())
+        print(f"WARNING: unknown shader: {shaderName}, displaying it with {fallback}")
+        shaderName = fallback
     if shaderName in shader_configs:
         cfg = shader_configs[shaderName]
         for node_tree_cfg in cfg.GetNodes("node_tree"):
@@ -383,7 +408,7 @@ def make_shader4(mumat, mu):
     mat = bpy.data.materials.new(mumat.name)
     matprops = mat.mumatprop
     matprops.shaderName = mumat.shaderName
-    create_nodes(mat)
+    create_nodes(mat, fallback_shader(mumat.textureProperties.keys()))
     class Context:
         pass
     ctx = Context()

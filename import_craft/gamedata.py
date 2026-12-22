@@ -25,7 +25,8 @@ import bpy
 from ..cfgnode import ConfigNode, ConfigNodeError
 from ..import_mu.exception import MuImportError
 from ..preferences import Preferences
-from ..model import Model
+from ..model import Model, model_key
+from ..import_mu.textures import texture_extensions
 from .part import Part
 from ..prop import Prop
 
@@ -100,6 +101,44 @@ class GameData:
             gdpath = self.get_gdpath(path)
             self.process_cfgnode(gdpath, node)
 
+    def process_texture(self, path):
+        directory, name = os.path.split(path)
+        base = os.path.splitext(name)[0].lower()
+        if base not in self.textures:
+            self.textures[base] = []
+        self.textures[base].append((directory, os.path.splitext(name)[0]))
+
+    def find_texture(self, name, near=None):
+        """Find a texture by name anywhere in GameData (KSP doesn't require
+        textures to be beside the model). Prefer one from the same mod
+        (top level GameData directory) as near, a model's path."""
+        found = self.textures.get(name.lower())
+        if not found:
+            return None
+        if near:
+            mod = self.get_gdpath(near.replace("\\", "/")).split("/")[0]
+            for directory, base in found:
+                if self.get_gdpath(directory).split("/")[0] == mod:
+                    return directory, base
+        return found[0]
+
+    def texture_map(self, cfgnode):
+        """Texture replacements from "texture = old, new" in a MODEL node.
+
+        Returns a dict mapping the old texture's name (lower case, no
+        extension) to the new texture's full path (without extension)"""
+        texmap = {}
+        for value in cfgnode.GetValues("texture"):
+            if "," not in value:
+                continue
+            old, new = [v.strip() for v in value.split(",", 1)]
+            old = os.path.splitext(os.path.basename(old))[0].lower()
+            new = new.replace("\\", "/")
+            if os.path.splitext(new)[1].lower() in texture_extensions:
+                new = os.path.splitext(new)[0]
+            texmap[old] = "/".join((self.root, new))
+        return texmap
+
     def build_db(self, path):
         path = path.replace("\\", "/")
         if path[-4:].lower() == ".cfg":
@@ -107,6 +146,9 @@ class GameData:
             return
         if path[-3:].lower() == ".mu":
             self.process_mu(path)
+            return
+        if os.path.splitext(path)[1].lower() in texture_extensions:
+            self.process_texture(path)
             return
 
     def parse_module_manager(self, mmcache):
@@ -147,28 +189,42 @@ class GameData:
         self.root = path
         self.model_by_path = {}
         self.models = Model.Preloaded()
+        self.loaded_models = {}
         self.parts = Part.Preloaded()
         self.props = Prop.Preloaded()
         self.internals = {}
+        self.textures = {}
         self.localizations = {}
         self.resources = {}
         self.create_db()
 
-    def model(self, url):
+    def model(self, url, texture_map=None):
+        """Get the model at url (GameData relative, without .mu).
+
+        A model whose textures are replaced (texture_map) is loaded
+        separately from the same model with its own textures."""
         if url not in self.models:
             return None
-        if type(self.models[url]) == type(""):
-            path = self.models[url]
-            self.models[url] = Model(path, url)
-        elif not self.models[url].is_valid():
-            # the model's collection was removed (undo, deleted, new file...)
+        key = model_key(url, texture_map)
+        model = self.loaded_models.get(key)
+        if model is None and key == url and type(self.models[url]) != str:
+            # preloaded from the blend file
             model = self.models[url]
-            if not model.path:
-                # preloaded from the blend file, so can't be reloaded
-                del self.models[url]
-                return None
-            self.models[url] = Model(model.path, url)
-        return self.models[url]
+        if model is not None and model.is_valid():
+            return model
+        # not loaded yet, or the model's collection was removed (undo,
+        # deleted, new file...)
+        path = self.models[url]
+        if type(path) != str:
+            path = path.path
+        if not path:
+            # preloaded from the blend file, so can't be reloaded
+            return None
+        def find_texture(name):
+            return self.find_texture(name, path)
+        model = Model(path, key, texture_map, find_texture)
+        self.loaded_models[key] = model
+        return model
 
 gamedata = None
 
