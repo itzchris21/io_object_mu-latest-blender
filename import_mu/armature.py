@@ -91,6 +91,31 @@ def process_armature(armobj, rootBones):
     for rootBone in rootBones:
         process_bone(rootBone, mat)
 
+def is_armature_object(obj):
+    return (isinstance(obj, bpy.types.Object) and obj.type == 'ARMATURE')
+
+def find_bone_armature(mu, bone, bname):
+    """Find the blender armature object holding the bone named bname.
+
+    Normally this is the armature of the bone's owner, but find_bones can't
+    always work out the owner (eg, bones that are not below the skinned
+    mesh's armature object), so fall back to any armature created for the
+    model that has a bone with that name."""
+    owner = getattr(bone, "owner", None)
+    armature_obj = getattr(owner, "armature_obj", None)
+    if is_armature_object(armature_obj) and bname in armature_obj.data.bones:
+        return armature_obj
+    armature = getattr(bone, "armature", None)
+    armature_obj = getattr(armature, "armature_obj", None)
+    if is_armature_object(armature_obj) and bname in armature_obj.data.bones:
+        return armature_obj
+    for obj in mu.objects.values():
+        armature_obj = getattr(obj, "armature_obj", None)
+        if (is_armature_object(armature_obj)
+            and bname in armature_obj.data.bones):
+            return armature_obj
+    return None
+
 def create_bindPose(mu, muobj, skin):
     bone_names = skin.bones
     for i in range(len(skin.mesh.bindPoses)):
@@ -117,12 +142,14 @@ def create_bindPose(mu, muobj, skin):
     for bname in bone_names:
         bone = mu.objects[bname]
         posebone = skin.bindPose_obj.pose.bones[bname]
+        armature_obj = find_bone_armature(mu, bone, bname)
+        if armature_obj is None:
+            # the bone's armature could not be worked out, so the bind pose
+            # bone can't follow it. Leave it in its bind pose.
+            print(f"WARNING: {name}: no armature found for bone {bname}")
+            continue
         constraint = posebone.constraints.new('COPY_TRANSFORMS')
-        try:
-            constraint.target = bone.owner.armature_obj
-        except Exception as e:
-            print(f"ERROR: {e}, for armature: {muobj.armature}")
-            #FIXME add handle to no attribute 'armature_obj'
+        constraint.target = armature_obj
         constraint.subtarget = bname
     # don't clutter the main collection if importing to a different collection
     ctx.layer_collection.collection.objects.unlink(skin.bindPose_obj)
